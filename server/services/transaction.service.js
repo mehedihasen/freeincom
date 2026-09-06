@@ -1,61 +1,56 @@
-// ===============================================
+// =====================================
 // FREEINCOM TRANSACTION SERVICE
-// Production Version (Session Support)
-// ===============================================
+// =====================================
 
 const Transaction = require("../models/Transaction");
 
-// ===============================================
+// -------------------------------------
 // Create Transaction
-// ===============================================
+// -------------------------------------
 
 const createTransaction = async (data, session = null) => {
-
   const docs = await Transaction.create(
     [data],
     session ? { session } : {}
   );
 
   return docs[0];
-
 };
 
-// ===============================================
-// Find By Callback ID
-// ===============================================
+// -------------------------------------
+// Find Transaction By Callback ID
+// -------------------------------------
 
-const findByCallbackId = async (callbackId) => {
-
+const findByCallbackId = async (
+  callbackId,
+  session = null
+) => {
   return await Transaction.findOne({
     callbackId,
-  });
-
+  }).session(session);
 };
 
-// ===============================================
-// User Transactions
-// ===============================================
+// -------------------------------------
+// Get User Transactions
+// -------------------------------------
 
 const getUserTransactions = async (userId) => {
-
   return await Transaction.find({
     user: userId,
   }).sort({
     createdAt: -1,
   });
-
 };
 
-// ===============================================
-// Update Status
-// ===============================================
+// -------------------------------------
+// Update Transaction Status
+// -------------------------------------
 
 const updateStatus = async (
   id,
   status,
   session = null
 ) => {
-
   return await Transaction.findByIdAndUpdate(
     id,
     { status },
@@ -64,7 +59,6 @@ const updateStatus = async (
       ...(session && { session }),
     }
   );
-
 };
 
 module.exports = {

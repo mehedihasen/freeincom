@@ -1,7 +1,7 @@
-// ===============================================
-// FREEINCOM CALLBACK PROCESSOR SERVICE
-// Production Version (Atomic Transaction)
-// ===============================================
+// =====================================
+// FREEINCOM CALLBACK PROCESSOR
+// Production-ready atomic callback flow
+// =====================================
 
 const CallbackLog = require("../models/CallbackLog");
 const User = require("../models/User");
@@ -16,9 +16,9 @@ const {
   abortSession,
 } = require("../utils/mongoSession");
 
-// ===============================================
+// -------------------------------------
 // Process Offerwall Callback
-// ===============================================
+// -------------------------------------
 
 const processCallback = async ({
   userId,
@@ -30,71 +30,80 @@ const processCallback = async ({
   callbackData,
   ipAddress,
 }) => {
-
   const session = await startMongoSession();
 
   try {
-
-    // -----------------------------------
-    // Duplicate Check
-    // -----------------------------------
+    // =================================
+    // 1. Duplicate Check
+    // =================================
 
     const duplicate =
-      await transactionService.findByCallbackId(callbackId);
+      await transactionService.findByCallbackId(
+        callbackId,
+        session
+      );
 
     if (duplicate) {
-      throw new Error("Duplicate callback.");
+      const error = new Error("Duplicate callback.");
+      error.code = "CALLBACK_DUPLICATE";
+      throw error;
     }
 
-    // -----------------------------------
-    // Find User
-    // -----------------------------------
+    // =================================
+    // 2. Find User
+    // =================================
 
-    console.log("=================================");
-console.log("Received userId:", userId);
+    const user = await User.findById(userId)
+      .session(session);
 
-const user = await User.findById(userId);
+    if (!user) {
+      const error = new Error("User not found.");
+      error.code = "USER_NOT_FOUND";
+      throw error;
+    }
 
-console.log("User Found:", user);
-console.log("=================================");
+    // =================================
+    // 3. Create Transaction
+    // =================================
 
-if (!user) {
-  throw new Error("User not found.");
-}
+    let transaction;
 
+    try {
+      transaction =
+        await transactionService.createTransaction(
+          {
+            user: user._id,
+            offerwall,
+            offerId,
+            callbackId,
+            coins,
+            companyUSD,
+            callbackData,
+            ipAddress,
+            status: "completed",
+          },
+          session
+        );
 
-    
+    } catch (error) {
+      // MongoDB unique index race protection
+      if (error.code === 11000) {
+        const duplicateError = new Error(
+          "Duplicate callback."
+        );
 
-    // -----------------------------------
-    // Create Transaction
-    // -----------------------------------
+        duplicateError.code =
+          "CALLBACK_DUPLICATE";
 
-    const transaction =
-      await transactionService.createTransaction({
+        throw duplicateError;
+      }
 
-        user: user._id,
+      throw error;
+    }
 
-        offerwall,
-
-        offerId,
-
-        callbackId,
-
-        coins,
-
-        companyUSD,
-
-        callbackData,
-
-        ipAddress,
-
-        status: "completed",
-
-      }, session);
-
-    // -----------------------------------
-    // Company Wallet
-    // -----------------------------------
+    // =================================
+    // 4. Add Company Wallet Coins/USD
+    // =================================
 
     await companyWalletService.addCoins(
       coins,
@@ -102,14 +111,18 @@ if (!user) {
       session
     );
 
+    // =================================
+    // 5. Update Company User Coins
+    // =================================
+
     await companyWalletService.giveUserCoins(
       coins,
       session
     );
 
-    // -----------------------------------
-    // User Wallet
-    // -----------------------------------
+    // =================================
+    // 6. Add Coins To User Wallet
+    // =================================
 
     await userWalletService.addCoins(
       user._id,
@@ -117,44 +130,50 @@ if (!user) {
       session
     );
 
-    // -----------------------------------
-    // Callback Log
-    // -----------------------------------
+    // =================================
+    // 7. Create Callback Log
+    // =================================
 
-    await CallbackLog.create([{
+    await CallbackLog.create(
+      [
+        {
+          offerwall,
+          transactionId: callbackId,
+          userId: user._id,
+          coins,
+          payoutUSD: companyUSD,
+          status: "success",
+        },
+      ],
+      {
+        session,
+      }
+    );
 
-      offerwall,
-
-      transactionId: callbackId,
-
-      userId: user._id,
-
-      coins,
-
-      payoutUSD: companyUSD,
-
-      status: "success",
-
-    }], {
-      session,
-    });
-
-    // -----------------------------------
-    // Commit
-    // -----------------------------------
+    // =================================
+    // 8. Commit Everything
+    // =================================
 
     await commitSession(session);
 
     return transaction;
 
   } catch (error) {
+    // ---------------------------------
+    // Rollback everything
+    // ---------------------------------
 
-    await abortSession(session);
+    try {
+      await abortSession(session);
+    } catch (abortError) {
+      console.error(
+        "Callback transaction abort error:",
+        abortError
+      );
+    }
 
     throw error;
-
   }
-
 };
 
 module.exports = {

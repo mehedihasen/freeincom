@@ -1,28 +1,27 @@
-
-// ===============================================
+// =====================================
 // FREEINCOM CALLBACK LOG MODEL
-// Prevent Duplicate Offerwall Callbacks
-// ===============================================
+// =====================================
 
 const mongoose = require("mongoose");
 
 const callbackLogSchema = new mongoose.Schema(
   {
-    // Offerwall Name
     offerwall: {
       type: String,
       required: true,
+      trim: true,
+      maxlength: 100,
       index: true,
     },
 
-    // Unique Callback / Transaction ID
     transactionId: {
       type: String,
       required: true,
       unique: true,
+      trim: true,
+      maxlength: 200,
     },
 
-    // User ID
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -30,29 +29,36 @@ const callbackLogSchema = new mongoose.Schema(
       index: true,
     },
 
-    // Coins Awarded
     coins: {
       type: Number,
-      default: 0,
+      required: true,
+      min: 1,
     },
 
-    // Company Revenue
     payoutUSD: {
       type: Number,
-      default: 0,
+      required: true,
+      min: 0,
     },
 
-    // Callback Status
     status: {
       type: String,
-      enum: ["pending", "success", "failed"],
+      enum: [
+        "pending",
+        "success",
+        "failed",
+      ],
       default: "success",
+      index: true,
     },
   },
   {
     timestamps: true,
+    versionKey: false,
   }
 );
 
-module.exports = mongoose.model("CallbackLog", callbackLogSchema);
-
+module.exports = mongoose.model(
+  "CallbackLog",
+  callbackLogSchema
+);
