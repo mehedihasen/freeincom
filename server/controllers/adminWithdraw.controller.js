@@ -29,14 +29,16 @@ const getPendingWithdraws = async (req, res) => {
       total: withdraws.length,
       withdraws,
     });
-
   } catch (error) {
+    console.error(
+      "Get Pending Withdraws Error:",
+      error.message
+    );
 
     return res.status(500).json({
       success: false,
       message: error.message,
     });
-
   }
 };
 
@@ -45,22 +47,25 @@ const getPendingWithdraws = async (req, res) => {
 // ===============================================
 
 const approveWithdraw = async (req, res) => {
-
   const session = await startMongoSession();
 
   try {
-
     const { id } = req.params;
 
     const withdraw =
-      await withdrawService.findById(id);
+      await withdrawService.findById(
+        id,
+        session
+      );
 
     if (!withdraw) {
       throw new Error("Withdraw not found.");
     }
 
     if (withdraw.status !== "pending") {
-      throw new Error("Withdraw already processed.");
+      throw new Error(
+        "Withdraw already processed."
+      );
     }
 
     const updated =
@@ -99,18 +104,19 @@ const approveWithdraw = async (req, res) => {
       message: "Withdraw approved successfully.",
       withdraw: updated,
     });
-
   } catch (error) {
-
     await abortSession(session);
+
+    console.error(
+      "Approve Withdraw Error:",
+      error.message
+    );
 
     return res.status(400).json({
       success: false,
       message: error.message,
     });
-
   }
-
 };
 
 // ===============================================
@@ -118,16 +124,21 @@ const approveWithdraw = async (req, res) => {
 // ===============================================
 
 const rejectWithdraw = async (req, res) => {
-
   const session = await startMongoSession();
 
   try {
-
     const { id } = req.params;
-    const { adminNote = "" } = req.body;
+
+    // Safe body handling
+    const {
+      adminNote = "",
+    } = req.body || {};
 
     const withdraw =
-      await withdrawService.findById(id);
+      await withdrawService.findById(
+        id,
+        session
+      );
 
     if (!withdraw) {
       throw new Error("Withdraw not found.");
@@ -139,11 +150,19 @@ const rejectWithdraw = async (req, res) => {
       );
     }
 
+    // ===========================================
+    // Unlock User Coins
+    // ===========================================
+
     await userWalletService.unlockCoins(
       withdraw.user,
       withdraw.coins,
       session
     );
+
+    // ===========================================
+    // Update Withdraw Status
+    // ===========================================
 
     const updated =
       await withdrawService.updateStatus(
@@ -152,6 +171,10 @@ const rejectWithdraw = async (req, res) => {
         adminNote,
         session
       );
+
+    // ===========================================
+    // User Notification
+    // ===========================================
 
     await notificationService.createNotification(
       {
@@ -165,6 +188,10 @@ const rejectWithdraw = async (req, res) => {
       session
     );
 
+    // ===========================================
+    // Admin Audit Log
+    // ===========================================
+
     await adminLogService.createLog(
       {
         admin: req.user._id,
@@ -175,6 +202,10 @@ const rejectWithdraw = async (req, res) => {
       session
     );
 
+    // ===========================================
+    // Commit Transaction
+    // ===========================================
+
     await commitSession(session);
 
     return res.status(200).json({
@@ -182,18 +213,19 @@ const rejectWithdraw = async (req, res) => {
       message: "Withdraw rejected successfully.",
       withdraw: updated,
     });
-
   } catch (error) {
-
     await abortSession(session);
+
+    console.error(
+      "Reject Withdraw Error:",
+      error.message
+    );
 
     return res.status(400).json({
       success: false,
       message: error.message,
     });
-
   }
-
 };
 
 // ===============================================
@@ -201,15 +233,16 @@ const rejectWithdraw = async (req, res) => {
 // ===============================================
 
 const payWithdraw = async (req, res) => {
-
   const session = await startMongoSession();
 
   try {
-
     const { id } = req.params;
 
     const withdraw =
-      await withdrawService.findById(id);
+      await withdrawService.findById(
+        id,
+        session
+      );
 
     if (!withdraw) {
       throw new Error("Withdraw not found.");
@@ -221,6 +254,10 @@ const payWithdraw = async (req, res) => {
       );
     }
 
+    // ===========================================
+    // Complete User Withdraw
+    // ===========================================
+
     await userWalletService.completeWithdraw(
       withdraw.user,
       withdraw.coins,
@@ -228,10 +265,18 @@ const payWithdraw = async (req, res) => {
       session
     );
 
+    // ===========================================
+    // Complete Company Withdraw
+    // ===========================================
+
     await companyWalletService.completeWithdraw(
       withdraw.usd,
       session
     );
+
+    // ===========================================
+    // Update Withdraw Status
+    // ===========================================
 
     const updated =
       await withdrawService.updateStatus(
@@ -240,6 +285,10 @@ const payWithdraw = async (req, res) => {
         "",
         session
       );
+
+    // ===========================================
+    // User Notification
+    // ===========================================
 
     await notificationService.createNotification(
       {
@@ -252,6 +301,10 @@ const payWithdraw = async (req, res) => {
       session
     );
 
+    // ===========================================
+    // Admin Audit Log
+    // ===========================================
+
     await adminLogService.createLog(
       {
         admin: req.user._id,
@@ -262,6 +315,10 @@ const payWithdraw = async (req, res) => {
       session
     );
 
+    // ===========================================
+    // Commit Transaction
+    // ===========================================
+
     await commitSession(session);
 
     return res.status(200).json({
@@ -269,18 +326,19 @@ const payWithdraw = async (req, res) => {
       message: "Withdraw paid successfully.",
       withdraw: updated,
     });
-
   } catch (error) {
-
     await abortSession(session);
+
+    console.error(
+      "Pay Withdraw Error:",
+      error.message
+    );
 
     return res.status(400).json({
       success: false,
       message: error.message,
     });
-
   }
-
 };
 
 // ===============================================

@@ -9,7 +9,6 @@ const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const compression = require("compression");
-const mongoSanitize = require("express-mongo-sanitize");
 const hpp = require("hpp");
 const morgan = require("morgan");
 
@@ -35,6 +34,7 @@ const authRoutes = require("./routes/authRoutes");
 const dashboardRoutes = require("./routes/dashboardRoutes");
 const walletRoutes = require("./routes/walletRoutes");
 console.log("Wallet Route Loaded");
+
 const offerwallRoutes = require("./routes/offerwallRoutes");
 const withdrawRoutes = require("./routes/withdrawRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
@@ -66,7 +66,7 @@ connectDB();
 const app = express();
 
 // ======================================
-// Security Middlewares
+// Security - Helmet
 // ======================================
 
 app.use(
@@ -75,21 +75,52 @@ app.use(
   })
 );
 
+// ======================================
+// CORS
+// ======================================
+
+const clientUrl =
+  process.env.CLIENT_URL ||
+  "http://localhost:5173";
+
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || "*",
+    origin: clientUrl,
     credentials: true,
   })
 );
 
-app.use(express.json({ limit: "10mb" }));
-app.use(express.urlencoded({ extended: true }));
+// ======================================
+// Body Parser
+// ======================================
+
+app.use(
+  express.json({
+    limit: "10mb",
+  })
+);
+
+app.use(
+  express.urlencoded({
+    extended: true,
+  })
+);
+
+// ======================================
+// Compression
+// ======================================
 
 app.use(compression());
 
-//app.use(mongoSanitize());
+// ======================================
+// HPP Protection
+// ======================================
 
 app.use(hpp());
+
+// ======================================
+// Rate Limiter
+// ======================================
 
 app.use(limiter);
 
@@ -144,7 +175,9 @@ app.use("/api/withdraw", withdrawRoutes);
 
 app.use("/api", notificationRoutes);
 
-// Admin
+// ======================================
+// Admin Routes
+// ======================================
 
 app.use("/api/admin", adminDashboardRoutes);
 
@@ -175,15 +208,20 @@ app.use(errorHandler);
 const PORT = process.env.PORT || 5000;
 
 const server = app.listen(PORT, () => {
-
   console.log("====================================");
   console.log("🚀 FreeIncom API Started");
   console.log("====================================");
-  console.log(`Environment : ${process.env.NODE_ENV || "development"}`);
+  console.log(
+    `Environment : ${
+      process.env.NODE_ENV || "development"
+    }`
+  );
   console.log(`Port        : ${PORT}`);
-  console.log(`Health URL  : http://localhost:${PORT}/health`);
+  console.log(
+    `Health URL  : http://localhost:${PORT}/health`
+  );
+  console.log(`CORS Origin : ${clientUrl}`);
   console.log("====================================");
-
 });
 
 // ======================================
@@ -191,29 +229,19 @@ const server = app.listen(PORT, () => {
 // ======================================
 
 process.on("SIGINT", () => {
-
   console.log("\nStopping Server...");
 
   server.close(() => {
-
     console.log("Server Stopped");
-
     process.exit(0);
-
   });
-
 });
 
 process.on("SIGTERM", () => {
-
   console.log("\nStopping Server...");
 
   server.close(() => {
-
     console.log("Server Stopped");
-
     process.exit(0);
-
   });
-
 });

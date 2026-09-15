@@ -13,14 +13,12 @@ const createWithdraw = async (
   data,
   session = null
 ) => {
-
   const docs = await Withdraw.create(
     [data],
     session ? { session } : {}
   );
 
   return docs[0];
-
 };
 
 // ===============================================
@@ -30,13 +28,11 @@ const createWithdraw = async (
 const getUserWithdraws = async (
   userId
 ) => {
-
   return await Withdraw.find({
     user: userId,
   }).sort({
     createdAt: -1,
   });
-
 };
 
 // ===============================================
@@ -46,12 +42,10 @@ const getUserWithdraws = async (
 const findPendingByUser = async (
   userId
 ) => {
-
   return await Withdraw.findOne({
     user: userId,
     status: "pending",
   });
-
 };
 
 // ===============================================
@@ -59,7 +53,6 @@ const findPendingByUser = async (
 // ===============================================
 
 const getPendingWithdraws = async () => {
-
   return await Withdraw.find({
     status: "pending",
   })
@@ -70,19 +63,24 @@ const getPendingWithdraws = async () => {
     .sort({
       createdAt: -1,
     });
-
 };
 
 // ===============================================
 // Find Withdraw By ID
+// Supports MongoDB Session
 // ===============================================
 
 const findById = async (
-  id
+  id,
+  session = null
 ) => {
+  const query = Withdraw.findById(id);
 
-  return await Withdraw.findById(id);
+  if (session) {
+    query.session(session);
+  }
 
+  return await query;
 };
 
 // ===============================================
@@ -95,7 +93,6 @@ const updateStatus = async (
   adminNote = "",
   session = null
 ) => {
-
   return await Withdraw.findByIdAndUpdate(
     id,
     {
@@ -111,7 +108,6 @@ const updateStatus = async (
       session,
     }
   );
-
 };
 
 // ===============================================
@@ -119,17 +115,10 @@ const updateStatus = async (
 // ===============================================
 
 module.exports = {
-
   createWithdraw,
-
   getUserWithdraws,
-
   findPendingByUser,
-
   getPendingWithdraws,
-
   findById,
-
   updateStatus,
-
 };

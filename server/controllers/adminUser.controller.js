@@ -1,10 +1,23 @@
-// ===============================================
-// FREEINCOM ADMIN USER CONTROLLER
-// Production Ready
-// ===============================================
-
+const mongoose = require("mongoose");
 const User = require("../models/User");
 const userWalletService = require("../services/userWallet.service");
+
+// ===============================================
+// Validate User ID
+// ===============================================
+
+const validateUserId = (id, res) => {
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    res.status(400).json({
+      success: false,
+      message: "Invalid user ID.",
+    });
+
+    return false;
+  }
+
+  return true;
+};
 
 // ===============================================
 // Get All Users
@@ -19,11 +32,12 @@ const getAllUsers = async (req, res) => {
       total: users.length,
       users,
     });
-
   } catch (error) {
+    console.error("Get All Users Error:", error.message);
+
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Failed to get users.",
     });
   }
 };
@@ -34,9 +48,13 @@ const getAllUsers = async (req, res) => {
 
 const getUserById = async (req, res) => {
   try {
+    const userId = req.params.id;
 
-    const user = await User.findById(req.params.id)
-      .select("-password");
+    if (!validateUserId(userId, res)) {
+      return;
+    }
+
+    const user = await User.findById(userId).select("-password");
 
     if (!user) {
       return res.status(404).json({
@@ -49,11 +67,12 @@ const getUserById = async (req, res) => {
       success: true,
       user,
     });
-
   } catch (error) {
+    console.error("Get User By ID Error:", error.message);
+
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Failed to get user.",
     });
   }
 };
@@ -64,25 +83,36 @@ const getUserById = async (req, res) => {
 
 const blockUser = async (req, res) => {
   try {
+    const userId = req.params.id;
 
-    await User.findByIdAndUpdate(
-      req.params.id,
-      { status: "blocked" }
-    );
+    if (!validateUserId(userId, res)) {
+      return;
+    }
 
-    const updatedUser = await User.findById(req.params.id)
-      .select("-password");
+    const updatedUser = await User.findByIdAndUpdate(
+      userId,
+      { status: "blocked" },
+      { new: true }
+    ).select("-password");
+
+    if (!updatedUser) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
 
     return res.json({
       success: true,
       message: "User blocked successfully.",
       user: updatedUser,
     });
-
   } catch (error) {
+    console.error("Block User Error:", error.message);
+
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Failed to block user.",
     });
   }
 };
@@ -93,25 +123,36 @@ const blockUser = async (req, res) => {
 
 const unblockUser = async (req, res) => {
   try {
+    const userId = req.params.id;
 
-    await User.findByIdAndUpdate(
-      req.params.id,
-      { status: "active" }
-    );
+    if (!validateUserId(userId, res)) {
+      return;
+    }
 
-    const updatedUser = await User.findById(req.params.id)
-      .select("-password");
+    const updatedUser = await User.findByIdAndUpdate(
+      userId,
+      { status: "active" },
+      { new: true }
+    ).select("-password");
+
+    if (!updatedUser) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
 
     return res.json({
       success: true,
       message: "User unblocked successfully.",
       user: updatedUser,
     });
-
   } catch (error) {
+    console.error("Unblock User Error:", error.message);
+
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Failed to unblock user.",
     });
   }
 };
@@ -122,8 +163,13 @@ const unblockUser = async (req, res) => {
 
 const deleteUser = async (req, res) => {
   try {
+    const userId = req.params.id;
 
-    const user = await User.findById(req.params.id);
+    if (!validateUserId(userId, res)) {
+      return;
+    }
+
+    const user = await User.findById(userId);
 
     if (!user) {
       return res.status(404).json({
@@ -138,11 +184,12 @@ const deleteUser = async (req, res) => {
       success: true,
       message: "User deleted successfully.",
     });
-
   } catch (error) {
+    console.error("Delete User Error:", error.message);
+
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Failed to delete user.",
     });
   }
 };
@@ -153,27 +200,44 @@ const deleteUser = async (req, res) => {
 
 const addCoins = async (req, res) => {
   try {
+    const userId = req.params.id;
 
-    const { coins } = req.body;
+    if (!validateUserId(userId, res)) {
+      return;
+    }
 
-    await userWalletService.addCoins(
-      req.params.id,
-      Number(coins)
-    );
+    const { coins } = req.body || {};
+    const numericCoins = Number(coins);
 
-    const updatedUser = await User.findById(req.params.id)
-      .select("-password");
+    if (!Number.isFinite(numericCoins) || numericCoins <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Coins must be a positive number.",
+      });
+    }
+
+    await userWalletService.addCoins(userId, numericCoins);
+
+    const updatedUser = await User.findById(userId).select("-password");
+
+    if (!updatedUser) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
 
     return res.json({
       success: true,
       message: "Coins added successfully.",
       user: updatedUser,
     });
-
   } catch (error) {
+    console.error("Add Coins Error:", error.message);
+
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Failed to add coins.",
     });
   }
 };
@@ -184,27 +248,44 @@ const addCoins = async (req, res) => {
 
 const removeCoins = async (req, res) => {
   try {
+    const userId = req.params.id;
 
-    const { coins } = req.body;
+    if (!validateUserId(userId, res)) {
+      return;
+    }
 
-    await userWalletService.removeCoins(
-      req.params.id,
-      Number(coins)
-    );
+    const { coins } = req.body || {};
+    const numericCoins = Number(coins);
 
-    const updatedUser = await User.findById(req.params.id)
-      .select("-password");
+    if (!Number.isFinite(numericCoins) || numericCoins <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Coins must be a positive number.",
+      });
+    }
+
+    await userWalletService.removeCoins(userId, numericCoins);
+
+    const updatedUser = await User.findById(userId).select("-password");
+
+    if (!updatedUser) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
 
     return res.json({
       success: true,
       message: "Coins removed successfully.",
       user: updatedUser,
     });
-
   } catch (error) {
+    console.error("Remove Coins Error:", error.message);
+
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Failed to remove coins.",
     });
   }
 };
@@ -215,8 +296,13 @@ const removeCoins = async (req, res) => {
 
 const changeRole = async (req, res) => {
   try {
+    const userId = req.params.id;
 
-    const { role } = req.body;
+    if (!validateUserId(userId, res)) {
+      return;
+    }
+
+    const { role } = req.body || {};
 
     if (!["user", "admin"].includes(role)) {
       return res.status(400).json({
@@ -225,30 +311,36 @@ const changeRole = async (req, res) => {
       });
     }
 
-    await User.findByIdAndUpdate(
-      req.params.id,
-      { role }
-    );
+    const updatedUser = await User.findByIdAndUpdate(
+      userId,
+      { role },
+      { new: true }
+    ).select("-password");
 
-    const updatedUser = await User.findById(req.params.id)
-      .select("-password");
+    if (!updatedUser) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
 
     return res.json({
       success: true,
       message: "Role updated successfully.",
       user: updatedUser,
     });
-
   } catch (error) {
+    console.error("Change Role Error:", error.message);
+
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Failed to update role.",
     });
   }
 };
 
 // ===============================================
-// Exports
+// Export
 // ===============================================
 
 module.exports = {

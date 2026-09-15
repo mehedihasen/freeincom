@@ -1,72 +1,80 @@
-// ===============================================
-// FREEINCOM ERROR MIDDLEWARE
-// Production Ready
-// ===============================================
-
 const errorHandler = (err, req, res, next) => {
-  let statusCode = res.statusCode;
+let statusCode = res.statusCode;
 
-  if (statusCode === 200) {
-    statusCode = 500;
-  }
+if (!statusCode || statusCode === 200) {
+statusCode = 500;
+}
 
-  // Duplicate Key
-  if (err.code === 11000) {
-    return res.status(409).json({
-      success: false,
-      message: "Duplicate data found.",
-    });
-  }
+// Log the real error on the server only.
+console.error("ERROR:", {
+name: err.name,
+message: err.message,
+statusCode,
+method: req.method,
+url: req.originalUrl,
+});
 
-  // Mongoose Validation
-  if (err.name === "ValidationError") {
-    const errors = Object.values(err.errors).map(
-      (item) => item.message
-    );
+// Duplicate Key
+if (err.code === 11000) {
+return res.status(409).json({
+success: false,
+message: "Duplicate data found.",
+});
+}
 
-    return res.status(400).json({
-      success: false,
-      message: "Validation failed.",
-      errors,
-    });
-  }
+// Mongoose Validation
+if (err.name === "ValidationError") {
+const errors = Object.values(err.errors || {}).map(
+(item) => item.message
+);
 
-  // Invalid ObjectId
-  if (err.name === "CastError") {
-    return res.status(400).json({
-      success: false,
-      message: "Invalid resource id.",
-    });
-  }
+```
+return res.status(400).json({
+  success: false,
+  message: "Validation failed.",
+  errors,
+});
+```
 
-  // JWT
-  if (err.name === "JsonWebTokenError") {
-    return res.status(401).json({
-      success: false,
-      message: "Invalid token.",
-    });
-  }
+}
 
-  // JWT Expired
-  if (err.name === "TokenExpiredError") {
-    return res.status(401).json({
-      success: false,
-      message: "Token expired.",
-    });
-  }
+// Invalid ObjectId
+if (err.name === "CastError") {
+return res.status(400).json({
+success: false,
+message: "Invalid resource id.",
+});
+}
 
-  // Default Error
-  return res.status(statusCode).json({
-    success: false,
-    message:
-      process.env.NODE_ENV === "production"
-        ? "Something went wrong."
-        : err.message,
-    stack:
-      process.env.NODE_ENV === "production"
-        ? undefined
-        : err.stack,
-  });
+// JWT
+if (err.name === "JsonWebTokenError") {
+return res.status(401).json({
+success: false,
+message: "Invalid token.",
+});
+}
+
+// JWT Expired
+if (err.name === "TokenExpiredError") {
+return res.status(401).json({
+success: false,
+message: "Token expired.",
+});
+}
+
+// Invalid JSON body
+if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
+return res.status(400).json({
+success: false,
+message: "Invalid JSON.",
+});
+}
+
+// Default Error
+return res.status(statusCode).json({
+success: false,
+message: "Something went wrong.",
+});
 };
 
 module.exports = errorHandler;

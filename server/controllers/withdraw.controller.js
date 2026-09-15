@@ -1,12 +1,8 @@
-// ===============================================
-// FREEINCOM WITHDRAW CONTROLLER
-// Production Ready
-// ===============================================
-
 const User = require("../models/User");
 
 const withdrawService = require("../services/withdraw.service");
 const userWalletService = require("../services/userWallet.service");
+const settingService = require("../services/setting.service");
 
 const {
   startMongoSession,
@@ -15,42 +11,67 @@ const {
 } = require("../utils/mongoSession");
 
 // ===============================================
-// Create Withdraw Request
+// Create Withdraw
 // ===============================================
 
 const createWithdraw = async (req, res) => {
-
   const session = await startMongoSession();
 
   try {
-
-    const {
-      coins,
-      method,
-      walletAddress,
-    } = req.body;
-
+    const { coins, method, walletAddress } = req.body || {};
     const userId = req.user._id;
 
     // ===========================================
-    // Validation
-    // Minimum Withdraw = 250 Coins
+    // Get Current Site Settings
     // ===========================================
 
+    const settings = await settingService.getSettings();
+
+    // ===========================================
+    // Withdraw Enabled Check
+    // ===========================================
+
+    if (settings.withdrawEnabled === false) {
+      throw new Error("Withdraw is currently disabled.");
+    }
+
+    // ===========================================
+    // Validate Coins
+    // ===========================================
+
+    if (!Number.isInteger(coins) || coins <= 0) {
+      throw new Error("Coins must be a positive whole number.");
+    }
+
+    // ===========================================
+    // Dynamic Minimum Withdraw
+    // ===========================================
+
+    const minimumWithdraw = Number(settings.minimumWithdraw);
+
     if (
-      !Number.isInteger(coins) ||
-      coins < 250
+      !Number.isFinite(minimumWithdraw) ||
+      minimumWithdraw <= 0
     ) {
+      throw new Error("Withdraw settings are invalid.");
+    }
+
+    if (coins < minimumWithdraw) {
       throw new Error(
-        "Minimum withdraw is 250 coins."
+        `Minimum withdraw is ${minimumWithdraw} coins.`
       );
     }
 
     // ===========================================
-    // Payment Validation
+    // Payment Details
     // ===========================================
 
-    if (!method || !walletAddress) {
+    if (
+      typeof method !== "string" ||
+      !method.trim() ||
+      typeof walletAddress !== "string" ||
+      !walletAddress.trim()
+    ) {
       throw new Error(
         "Payment method and wallet address are required."
       );
@@ -60,53 +81,18 @@ const createWithdraw = async (req, res) => {
     // Find User
     // ===========================================
 
-    const user = await User.findById(userId)
-      .session(session);
+    const user = await User.findById(userId).session(session);
 
     if (!user) {
       throw new Error("User not found.");
     }
 
     // ===========================================
-    // DEBUG LOG
-    // ===========================================
-
-    console.log(
-      "================================="
-    );
-
-    console.log(
-      "Withdraw User ID:",
-      user._id.toString()
-    );
-
-    console.log(
-      "Withdraw Email:",
-      user.email
-    );
-
-    console.log(
-      "Withdraw Balance:",
-      user.coinBalance
-    );
-
-    console.log(
-      "Requested Coins:",
-      coins
-    );
-
-    console.log(
-      "================================="
-    );
-
-    // ===========================================
-    // Pending Check
+    // Pending Withdraw Check
     // ===========================================
 
     const pending =
-      await withdrawService.findPendingByUser(
-        userId
-      );
+      await withdrawService.findPendingByUser(userId);
 
     if (pending) {
       throw new Error(
@@ -119,9 +105,7 @@ const createWithdraw = async (req, res) => {
     // ===========================================
 
     if (user.coinBalance < coins) {
-      throw new Error(
-        "Insufficient balance."
-      );
+      throw new Error("Insufficient balance.");
     }
 
     // ===========================================
@@ -135,13 +119,11 @@ const createWithdraw = async (req, res) => {
     );
 
     // ===========================================
-    // Convert Coins To USD
+    // Convert Coins → USD
     // ===========================================
 
     const usd =
-      userWalletService.coinsToUSD(
-        coins
-      );
+      userWalletService.coinsToUSD(coins);
 
     // ===========================================
     // Create Withdraw
@@ -153,8 +135,8 @@ const createWithdraw = async (req, res) => {
           user: user._id,
           coins,
           usd,
-          method,
-          walletAddress,
+          method: method.trim(),
+          walletAddress: walletAddress.trim(),
         },
         session
       );
@@ -165,26 +147,14 @@ const createWithdraw = async (req, res) => {
 
     await commitSession(session);
 
-    // ===========================================
-    // Success Response
-    // ===========================================
-
     return res.status(201).json({
-
       success: true,
-
       message:
         "Withdraw request submitted successfully.",
-
       withdraw,
-
     });
 
   } catch (error) {
-
-    // ===========================================
-    // Rollback Transaction
-    // ===========================================
 
     await abortSession(session);
 
@@ -194,38 +164,27 @@ const createWithdraw = async (req, res) => {
     );
 
     return res.status(400).json({
-
       success: false,
-
       message: error.message,
-
     });
-
   }
-
 };
 
 // ===============================================
-// Withdraw History
+// Get Withdraw History
 // ===============================================
 
 const getHistory = async (req, res) => {
-
   try {
-
     const history =
       await withdrawService.getUserWithdraws(
         req.user._id
       );
 
     return res.status(200).json({
-
       success: true,
-
       total: history.length,
-
       history,
-
     });
 
   } catch (error) {
@@ -236,15 +195,10 @@ const getHistory = async (req, res) => {
     );
 
     return res.status(500).json({
-
       success: false,
-
-      message: error.message,
-
+      message: "Failed to get withdraw history.",
     });
-
   }
-
 };
 
 // ===============================================
@@ -252,9 +206,6 @@ const getHistory = async (req, res) => {
 // ===============================================
 
 module.exports = {
-
   createWithdraw,
-
   getHistory,
-
 };

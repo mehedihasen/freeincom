@@ -1,18 +1,8 @@
-// ===============================================
-// FREEINCOM NOT FOUND MIDDLEWARE
-// Production Ready
-// ===============================================
-
-const notFound = (req, res, next) => {
-
-  res.status(404);
-
-  const error = new Error(
-    `Route Not Found : ${req.originalUrl}`
-  );
-
-  next(error);
-
+const notFound = (req, res) => {
+return res.status(404).json({
+success: false,
+message: "Route Not Found : " + req.originalUrl,
+});
 };
 
 module.exports = notFound;
